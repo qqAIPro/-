@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>DOREI HUB - HIGH SCHOOL 1</title>
+    <style>
+        body { background: #fdfdfd; color: #333; font-family: 'Helvetica Neue', Arial, sans-serif; margin: 0; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+        header { width: 100%; padding: 20px 0; text-align: center; background: #fff; border-bottom: 1px solid #f0f0f0; }
+        #score-display { font-size: 40px; font-weight: 800; color: #00d2ff; margin: 10px 0; }
+        
+        .timer-container { margin: 10px; padding: 10px; background: #fff; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); text-align: center; width: 180px; }
+        #timer-display { font-size: 28px; font-weight: bold; color: #ff6b6b; }
+
+        .quiz-container { width: 90%; max-width: 650px; background: #fff; padding: 30px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); margin-bottom: 50px; border: 1px solid #eee; }
+        .level-selector { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+        .level-btn { border: 2px solid #00d2ff; background: #fff; color: #00d2ff; padding: 12px; border-radius: 10px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        .level-btn:hover { background: #00d2ff; color: #fff; }
+        
+        #quiz-screen { display: none; }
+        .question-box { background: #f8f9fa; padding: 20px; border-radius: 10px; margin-bottom: 20px; border-left: 5px solid #00d2ff; }
+        .question { font-size: 18px; font-weight: bold; line-height: 1.6; }
+        .hint { font-size: 12px; color: #ff6b6b; font-weight: bold; margin-bottom: 5px; }
+        .options { display: grid; gap: 12px; }
+        .option-btn { padding: 15px; border: 1px solid #ddd; border-radius: 10px; background: #fff; cursor: pointer; text-align: left; font-size: 16px; transition: 0.2s; }
+        .option-btn:hover { border-color: #00d2ff; background: #f0faff; }
+        
+        #feedback { position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%); font-size: 100px; pointer-events: none; opacity: 0; z-index: 1000; text-shadow: 2px 2px 10px rgba(0,0,0,0.1); }
+        .active-fb { animation: pingpon 0.6s ease-out; }
+        @keyframes pingpon { 0%{opacity:0; scale:0.5;} 50%{opacity:1; scale:1.2;} 100%{opacity:0; scale:1;} }
+    </style>
+</head>
+<body>
+
+<header>
+    <div id="score-display">0 / 0</div>
+</header>
+
+<div class="timer-container">
+    <div id="timer-display">25:00</div>
+    <button onclick="toggleTimer()" id="timerBtn" style="cursor:pointer; border:none; background:none; color:#ff6b6b; font-weight:bold;">START</button>
+</div>
+
+<div class="quiz-container">
+    <div id="setup-screen">
+        <h2 style="text-align:center;">高1リスト対応：開始レベルを選択</h2>
+        <div class="level-selector">
+            <button class="level-btn" onclick="startQuiz('中1', 10)">中1</button>
+            <button class="level-btn" onclick="startQuiz('中2', 10)">中2</button>
+            <button class="level-btn" onclick="startQuiz('中3', 20)">中3 受験</button>
+            <button class="level-btn" onclick="startQuiz('高1', 10)">高1 (副詞/接続詞)</button>
+            <button class="level-btn" onclick="startQuiz('高2', 10)">高2</button>
+            <button class="level-btn" onclick="startQuiz('高3', 20)">高3 受験</button>
+        </div>
+    </div>
+
+    <div id="quiz-screen">
+        <div class="question-box">
+            <div id="level-tag" style="font-size:12px; color:#999; margin-bottom:5px;"></div>
+            <div id="hint-tag" class="hint"></div>
+            <div class="question" id="questionText"></div>
+        </div>
+        <div class="options" id="optionsContainer"></div>
+    </div>
+</div>
+
+<div id="feedback">⭕</div>
+
+<script>
+    // --- 画像データに基づく高1リスト（副詞・接続詞） ---
+    const h1List = [
+        {w:"abroad", m:"外国で,外国へ", t:"副詞"}, {w:"actually", m:"実際に,現実に", t:"副詞"},
+        {w:"badly", m:"ひどく,悪く", t:"副詞"}, {w:"especially", m:"特に", t:"副詞"},
+        {w:"eventually", m:"最終的には", t:"副詞"}, {w:"exactly", m:"正確[厳密]に,ちょうど", t:"副詞"},
+        {w:"extremely", m:"極端に", t:"副詞"}, {w:"forward", m:"前方へ", t:"副詞"},
+        {w:"frequently", m:"頻繁に", t:"副詞"}, {w:"highly", m:"とても,高く", t:"副詞"},
+        {w:"however", m:"しかしながら", t:"副詞"}, {w:"immediately", m:"即座に", t:"副詞"},
+        {w:"indeed", m:"確かに", t:"副詞"}, {w:"perhaps", m:"たぶん,五分五分で", t:"副詞"},
+        {w:"although", m:"…だけれども", t:"接続詞"}, {w:"unless", m:"…でない限り", t:"接続詞"},
+        {w:"while", m:"…である一方で", t:"接続詞"}, {w:"worth", m:"…の価値がある", t:"前置詞・接続詞"}
+    ];
+
+    // 中学リスト（これまでの画像を統合）
+    const jh1List = [{w:"pencil",m:"鉛筆",p:"pencils"}, {w:"diary",m:"日記",p:"diaries"}];
+    const jh2List = [{w:"wife",m:"妻",p:"wives"}, {w:"child",m:"子供",p:"children"}];
+    const jh3List = [{w:"difficulty",m:"困難",p:"difficulties"}, {w:"tragedy",m:"悲劇",p:"tragedies"}];
+
+    let currentLevel = "", maxQ = 10, solved = 0, corrects = 0, timerId = null, timeLeft = 1500;
+
+    function startQuiz(lv, num) {
+        currentLevel = lv; maxQ = num; solved = 0; corrects = 0;
+        updateScore();
+        document.getElementById('setup-screen').style.display = "none";
+        document.getElementById('quiz-screen').style.display = "block";
+        document.getElementById('level-tag').innerText = lv + " レベル";
+        next();
+    }
+
+    function generateQuestion() {
+        let pool;
+        if (currentLevel === "中1") pool = jh1List;
+        else if (currentLevel === "中2") pool = jh2List;
+        else if (currentLevel === "中3") pool = jh3List;
+        else if (currentLevel === "高1") pool = h1List;
+        else pool = h1List;
+
+        const item = pool[Math.floor(Math.random() * pool.length)];
+        
+        // 高1は複数形がないので「意味」クイズのみ、かつ品詞ヒントを表示
+        if (currentLevel === "高1") {
+            document.getElementById('hint-tag').innerText = `【${item.t}】`;
+            return {
+                q: `「${item.w}」の意味は？`,
+                a: item.m,
+                o: [item.m, "突然に", "おそらく", "しかし", "代わりに"].sort(()=>Math.random()-0.5).slice(0, 3)
+            };
+        } else {
+            // 中学生用（複数形あり）
+            document.getElementById('hint-tag').innerText = "";
+            const isPlural = Math.random() > 0.5 && item.p && item.p !== "-";
+            if (isPlural) {
+                return { q: `「${item.w}」の複数形は？`, a: item.p, o: [item.p, item.w+"s", item.w+"es"] };
+            } else {
+                return { q: `「${item.w}」の意味は？`, a: item.m, o: [item.m, "学校", "太陽", "答え"] };
+            }
+        }
+    }
+
+    function next() {
+        if (solved >= maxQ) {
+            alert(`終了！スコア: ${corrects} / ${solved}`);
+            location.reload(); return;
+        }
+        const data = generateQuestion();
+        document.getElementById('questionText').innerText = data.q;
+        const container = document.getElementById('optionsContainer');
+        container.innerHTML = "";
+        let shuffled = [...data.o].sort(() => Math.random() - 0.5);
+        shuffled.forEach(opt => {
+            const b = document.createElement('button');
+            b.className = "option-btn"; b.innerText = opt;
+            b.onclick = () => {
+                solved++;
+                if (opt === data.a) {
+                    corrects++;
+                    const fb = document.getElementById('feedback');
+                    fb.innerText = "⭕ ピンポン！"; fb.className = "active-fb";
+                    setTimeout(()=>fb.className="", 600);
+                }
+                updateScore(); next();
+            };
+            container.appendChild(b);
+        });
+    }
+
+    function updateScore() { document.getElementById('score-display').innerText = `${corrects} / ${solved}`; }
+    function toggleTimer() { /* 共通タイマー処理 */ }
+</script>
+</body>
+</html>
